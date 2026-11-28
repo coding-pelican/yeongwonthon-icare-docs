@@ -1,6 +1,6 @@
 # I-CARE | 프런트엔드와 API 작업 분담
 
-2026-11-29에 부모 화면과 서버 API를 검증했다. 구현 현황은 [앱 저장소의 커밋 `6c707fa`](https://github.com/sj03090309/yeongwonthon-icare/tree/6c707fafa5cb75094ff225118ea0d8e1b5832651)를 기준으로 한다.
+2026-11-29 기준 부모 앱과 관리자 웹은 같은 로컬 Dart 게이트웨이와 Go API를 사용한다. 브라우저에서 관리자 웹은 `/`, 부모 앱은 `/app/`에서 열린다. [연동 구현 1348f31](https://github.com/sj03090309/yeongwonthon-icare/tree/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a) · [로컬 실행 방법](https://github.com/sj03090309/yeongwonthon-icare/blob/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a/admin_server/README.md#부모-앱과-로컬-api)
 
 부모 Flutter 화면, 자녀 Android 수집, 서버 분석을 동시에 개발할 수 있다. 팀이 함께 정할 것은 세션으로 접근할 수 있는 가족 범위, 자녀 식별자, 응답 필드와 데이터가 비어 있는 경우의 의미다. 현재 규모에서는 한 Go 서버와 SQLite를 사용하고, 서버 안에서 리포트 생성 작업과 조회를 분리하는 것으로 충분하다. [기술 명세 §2–3](03_Engineering_and_Execution.md#2-기술-스택-및-시스템-구조)
 
@@ -8,7 +8,7 @@
 
 | 담당 | 문서 | 맡을 일 |
 |---|---|---|
-| 부모 Flutter | 제품 기획서 §3.1, §3.3–3.4 / 기술 명세 §4.4 | 관심사 먼저 홈에서는 카드 아래에 상세를 펼치고, 분석에서는 기록 카드와 관심사 칩으로 상세 바텀시트를 연다. 커뮤니티 목록에서 게시글 전체 화면으로 이동한다. 세션을 사용해 API를 호출하고 로딩, 정보 부족, 오래된 결과, 동의 철회, 재시도를 화면에 표시한다. |
+| 부모 Flutter | 제품 기획서 §3.1, §3.3–3.4 / 기술 명세 §4.4 | 홈에서는 서버 리포트의 관심사 카드를 펼치고, 분석에서는 최근 7일의 앱별 이용시간을 날짜별로 읽는다. 커뮤니티 목록에서 게시글 전체 화면으로 이동한다. 세션을 사용해 API를 호출하고 로딩, 정보 부족, 오래된 결과, 동의 철회, 재시도를 화면에 표시한다. |
 | 자녀 Android와 Flutter 브리지 | 제품 기획서 §3.2 / 기술 명세 §4.1–4.3 | 자녀 단말에서 사용정보 접근 권한을 확인하고 OS가 허용한 통계를 집계한다. 동의한 범위 안에서 자녀 세션으로 업로드한다. |
 | 서버와 분석 | 제품 기획서 §4 / 기술 명세 §5–8 | 가족 권한과 동의를 검증하고 SQLite에 저장한다. 새 사용량을 받으면 규칙 기반 특징량을 계산하고 리포트를 갱신한다. AI 연동은 보류한다. |
 | 공통 | 기술 명세 §6, §10 | JSON 필드·단위·상태·권한을 맞추고 같은 합성 데이터로 검증한다. 서버 담당은 내부 분석 방법을 바꿔도 합의한 응답을 제공한다. |
@@ -19,35 +19,44 @@
 
 | 시점 | 현재 서버 경로 | 화면에서 사용할 값 |
 |---|---|---|
-| 부모 앱 세션을 복원할 때 | `GET /v1/me` | 부모 역할과 가족 연결 상태를 확인한다. 이 커밋의 `family`에는 가족 ID만 있다. |
+| 부모 로그인 후 홈·분석을 열거나 새로고침 | `GET /v1/me` | 가족 유무와 `children[].id`를 확인한다. 여러 자녀 중 선택한 ID를 두 탭에서 함께 사용한다. |
 | 부모 홈을 열거나 새로고침 | `GET /v1/children/{childId}/reports/latest?source=live` | `interests`, `situation`, `actions`, `generatedAt`. 결과가 없을 때는 `status`, 기존 결과를 갱신 중이면 `stale`·`refreshStatus`도 읽는다. |
-| 관심사 근거 펼치기 | 홈에서 받은 리포트를 재사용하고, 필요한 기간의 `usage`를 조회 | 관심사의 `description`과 `evidenceIds`를 사용한다. `actions`는 리포트 수준의 배열이고 비어 있을 수 있다. |
-| 분석에서 앱별 이용시간 조회 | `GET /v1/children/{childId}/usage?from=YYYY-MM-DD&to=YYYY-MM-DD&source=live` | 날짜별 행의 `durationMs`를 분으로 변환해 표시한다. |
+| 관심사 근거 펼치기 | 홈에서 받은 최신 리포트를 재사용 | 관심사의 `description`을 표시한다. `actions`는 리포트 수준의 배열이고 비어 있을 수 있다. |
+| 분석에서 앱별 이용시간 조회 | `GET /v1/children/{childId}/usage?from=YYYY-MM-DD&to=YYYY-MM-DD&source=live` | 기기 달력 기준 오늘과 앞선 6일을 조회해 `localDate`, 앱 키 또는 분류, `durationMs`를 표시한다. |
 | 별도 사용관리 기능의 목표 저장 | `PUT /v1/children/{childId}/usage-goals` | `dailyLimitMs`를 보내고 `enforced: false`이면 화면에는 목표 저장으로 표시한다. |
-| 커뮤니티 목록·상세 열기 | `GET /v1/posts?topic=…`, `GET /v1/posts/{postId}` | 현재 서버가 제공하는 글은 `synthetic` 샘플이다. |
+| 커뮤니티 목록·상세 열기 | `GET /v1/posts?source=live`, `GET /v1/posts/{postId}?source=live` | 실사용 출처의 공개 글과 댓글만 표시한다. 숨김 처리한 원문은 목록과 상세에서 제외된다. |
 | 자녀 단말의 새 집계 도착 | `POST /v1/activity/batches` | 서버가 업로드를 수락하고 리포트 갱신을 예약한다. 부모 홈은 저장된 최신 결과를 조회한다. |
 
-자녀의 리포트와 사용량을 조회하려면 부모의 Bearer 세션, 해당 자녀와의 가족 관계, 유효한 수집 동의가 필요하다. 합성 시연은 `source=synthetic`을 명시해 실사용 결과와 구분한다. 현재는 AI 호출 없이 저장된 규칙 기반 리포트를 조회한다. [실제 등록된 라우트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/server.go#L61) · [업로드 후 갱신](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/activity.go#L206) · [최신 리포트 조회](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/reports.go#L414)
+자녀의 리포트와 사용량을 조회하려면 부모의 Bearer 세션, 해당 자녀와의 가족 관계, 유효한 수집 동의가 필요하다. 합성 시연은 `source=synthetic`을 명시해 실사용 결과와 구분한다. 현재는 AI 호출 없이 저장된 규칙 기반 리포트를 조회한다. [실제 등록된 라우트](https://github.com/sj03090309/yeongwonthon-icare/blob/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a/server/internal/api/server.go#L89) · [업로드 후 갱신](https://github.com/sj03090309/yeongwonthon-icare/blob/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a/server/internal/api/activity.go#L185) · [최신 리포트 조회](https://github.com/sj03090309/yeongwonthon-icare/blob/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a/server/internal/api/reports.go#L559)
 
-## 첫 연동에서 맞출 세 가지
+## 가족 연결과 데이터 상태
 
-현재 개발 중인 Go 서버에는 부모 `/v1/me`의 `children` ID 목록과 `GET /v1/children/{childId}/usage-goals`가 추가되어 있다. 자녀 별칭은 아직 제공하지 않으며, 목표 조회에는 가족 권한과 활성 사용량 동의가 필요하다. 아래 설명은 명시된 커밋 시점의 검증 결과다.
+‘내 정보’에서 보호자 테스트 세션을 열고 자녀 연결 코드를 발급한다. 자녀가 10분 이내에 초대를 수락하고 `usage` 공유에 동의하면 부모의 `/v1/me`에 해당 자녀가 나타난다. 홈과 분석은 가족이 없을 때 연결 방법을, 자녀는 있으나 기록이 없을 때 해당 탭의 빈 상태를 표시한다. 동의를 철회하면 서버가 해당 조회를 거부하고 화면이 동의 안내로 바뀐다. 현재 닫힌 테스트의 기기 자격은 앱 프로세스나 브라우저 페이지를 다시 열 때 새로 발급된다. [부모 앱 동작과 엔드포인트](https://github.com/sj03090309/yeongwonthon-icare/blob/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a/app/README.md#실행)
 
-1. **연결된 자녀 찾기.** 부모의 `GET /v1/me`는 가족 ID를 돌려주고, 리포트·사용량의 경로는 자녀 ID를 요구한다. 부모 세션에 허용된 자녀의 ID와 별칭을 `/v1/me`에 포함하면 앱이 다시 열렸을 때도 올바른 자녀를 선택할 수 있다. [현재 내 정보 응답](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/auth.go#L181)
-2. **화면의 예시 데이터 교체.** 현재 Flutter는 `Topic`과 고정 기준 시각을 사용한다. 홈과 분석이 공통으로 읽는 리포트 자료형을 정하고, 예시 데이터와 HTTP 응답을 그 자료형에 맞춘다. 홈을 열 때 최신 리포트를 조회하면 된다. 부모 Android 앱의 기본 매니페스트에는 HTTPS 호출에 필요한 `android.permission.INTERNET`이 선언되어 있다. [부모 홈 예시 데이터](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/lib/features/parent_home/design.dart#L26) · [앱 기본 매니페스트](https://github.com/sj03090309/yeongwonthon-icare/blob/511157686ccf110f0b9d92ce30993e28698962fa/app/android/app/src/main/AndroidManifest.xml) · [Flutter 네트워크 권한 안내](https://docs.flutter.dev/cookbook/networking/fetch-data)
-3. **빈 추천과 저장된 목표 읽기.** 규칙 기반 리포트에서 `actions`가 비어 있으면 관심사·관측 근거를 우선 표시할 수 있다. 사용 목표를 다음 접속에서도 표시하려면 저장 API와 함께 조회 응답을 정해야 한다. 현재 사용량 조회가 반환하는 값은 날짜별 사용량 행과 데이터 출처다. [규칙 기반 리포트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/reports.go#L214) · [사용량·목표 응답](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/activity.go#L273)
+## 관리자 서비스 활동과 회원 현황
 
-## 로컬에서 확인한 범위
+회원 현황은 보호자와 자녀를 두 줄로 나누어 인원과 전체 회원 대비 비율을 표시한다. 서비스 활동에서는 선택한 기간과 출처의 일별 수신·완료·오류 건수를 그래프와 표로 읽을 수 있다. 분석 대기는 현재 작업 수이며, 최근 수신과 리포트 완료는 해당 출처의 마지막 성공 시각이다.
 
-별도 SQLite 데이터베이스와 합성 부모·자녀 계정으로 실제 Go 서버를 실행하고 Dart HTTP 클라이언트에서 호출했다. 게임 90분과 영상 30분을 같은 날짜의 합성 기록으로 업로드한 뒤 부모 조회에서 합계 120분, 관심사 2개, `ready`인 리포트를 받았다. 모델 키를 사용하지 않은 실행에서 `analysisMode=rule_based`, `actions=[]`였고 같은 자녀의 실사용 데이터 조회는 `empty`였다. 사용 목표 저장과 커뮤니티 글 상세도 확인했다. 이 검증은 로컬 서버와 Dart 클라이언트 사이의 통신에 해당한다.
+## 맥에서 확인한 범위
+
+2026-11-29에 맥의 Chrome과 Android 16 에뮬레이터에서 부모 앱을 각각 열었다. 두 환경은 같은 로컬 게이트웨이와 검증 전용 SQLite를 사용했고, 각 부모는 서로 다른 테스트 가족을 연결했다.
+
+| 확인 항목 | 서버 응답과 앱 화면 |
+|---|---|
+| 가족 연결 전·업로드 전 | 자녀가 없으면 홈에서 연결을 안내했다. 초대 수락과 동의 후 첫 업로드 전에는 리포트가 `empty`, 이용 기록이 빈 배열이었고 각 탭에 해당 안내가 표시됐다. |
+| 홈 | 각 가족의 업로드 후 `reports/latest?source=live`가 생성된 규칙 기반 리포트를 반환했다. 두 앱에서 서버가 보낸 관심사 ‘기타’와 대화 제안을 확인했다. |
+| 분석 | Android의 사용 통계에서 설정 앱의 전경 진입·종료 시각을 두 번 측정했다. 각각 84,000ms와 39,000ms를 전송했고, Chrome은 ‘1분 24초’, Android 앱은 ‘39초’를 표시했다. |
+| 커뮤니티 | 로컬 검증 DB에 운영 공지를 등록했다. 두 앱에서 `source=live` 목록과 상세 응답의 제목·본문을 확인했고 합성 출처의 게시글은 표시되지 않았다. |
+
+서버 로그에서 두 앱의 가족, 리포트, 이용시간, 커뮤니티 목록·상세 조회가 HTTP 200으로 끝난 것을 확인했다. 기기에서 측정한 값을 자녀 테스트 클라이언트가 동의 후 `POST /v1/activity/batches`로 전송했다. 자녀 앱 자체의 자동 수집·백그라운드 전송은 이번 검증 범위 밖이다.
 
 ## Android 빌드 확인
 
 Google의 macOS ARM64 명령줄 도구를 설치했다. Flutter에서 Android SDK 플랫폼 36, Build Tools 36.0.0, JDK 21을 정상 인식했다. 앱이 지정한 NDK는 28.2.13676358이다.
 
-부모 앱의 ARM64 릴리스 빌드로 시연용 APK를 만들었다. 최소 Android 10(API 29), 타깃 API 36이며 개발용 인증서의 APK 서명 및 ZIP 정렬을 확인했다. 빌드에서 Cupertino 아이콘 폰트 경고가 한 건 나왔고, 현재 탭에서 사용하는 Material 아이콘과 한글 폰트는 APK에 포함되어 있다. 2026-11-29에는 맥의 Android 16 ARM64 에뮬레이터에서 관심사 먼저 홈과 예시 게시글 전체 화면, 시스템 뒤로가기로 목록 복귀까지 확인했다. API 게시글의 본문·댓글 표시와 새로고침은 모의 HTTP 응답을 사용한 Flutter 위젯 테스트로 확인했다. [실행 화면과 결정 기록](02_Product_Requirements.md#부모-android-화면-결정-기록)
+부모 앱의 ARM64 릴리스 빌드로 시연용 APK를 만들었다. 최소 Android 10(API 29), 타깃 API 36이며 개발용 인증서의 APK 서명 및 ZIP 정렬을 확인했다. 빌드에서 Cupertino 아이콘 폰트 경고가 한 건 나왔고, 현재 탭에서 사용하는 Material 아이콘과 한글 폰트는 APK에 포함되어 있다. 2026-11-29에는 맥의 Android 16 ARM64 에뮬레이터에서 관심사 먼저 홈과 예시 게시글 전체 화면, 시스템 뒤로가기로 목록 복귀까지 확인했다. 이전 시안의 API 본문·댓글 표시는 모의 HTTP 위젯 테스트로 확인했고, 위 로컬 연동 검증에서는 실제 서버의 게시글을 열었다. [실행 화면과 결정 기록](02_Product_Requirements.md#부모-android-화면-결정-기록)
 
-앱 저장소의 루트에서 다음 명령으로 같은 대상을 빌드할 수 있다. 검증에 사용한 버전은 Flutter 3.50.1과 Dart 3.14.0이다. [앱 실행 안내](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/README.md)
+앱 저장소의 루트에서 다음 명령으로 같은 대상을 빌드할 수 있다. 검증에 사용한 버전은 Flutter 3.50.1과 Dart 3.14.0이다. [앱 실행 안내](https://github.com/sj03090309/yeongwonthon-icare/blob/1348f317a1503f6828fe62b5f1dfbc8a02dc6e9a/app/README.md)
 
 ```sh
 cd app
