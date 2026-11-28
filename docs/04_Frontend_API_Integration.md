@@ -10,7 +10,7 @@
 |---|---|---|
 | 부모 Flutter | 제품 기획서 §3.1, §3.3–3.4 / 기술 명세 §4.4 | 관심사 먼저 홈, 분석, 관심사 바텀시트, 커뮤니티 목록과 전체 화면 게시글 상세를 그린다. 세션을 사용해 API를 호출하고 로딩, 정보 부족, 오래된 결과, 동의 철회, 재시도를 화면에 표시한다. |
 | 자녀 Android와 Flutter 브리지 | 제품 기획서 §3.2 / 기술 명세 §4.1–4.3 | 자녀 단말에서 사용정보 접근 권한을 확인하고 OS가 허용한 통계를 집계한다. 동의한 범위 안에서 자녀 세션으로 업로드한다. |
-| 서버와 분석 | 제품 기획서 §4 / 기술 명세 §5–8 | 가족 권한과 동의를 검증하고 SQLite에 저장한다. 새 사용량을 받으면 특징량을 계산하고 리포트를 갱신한다. Gemini 사용 여부와 키는 서버에서 관리한다. |
+| 서버와 분석 | 제품 기획서 §4 / 기술 명세 §5–8 | 가족 권한과 동의를 검증하고 SQLite에 저장한다. 새 사용량을 받으면 규칙 기반 특징량을 계산하고 리포트를 갱신한다. AI 연동은 보류한다. |
 | 공통 | 기술 명세 §6, §10 | JSON 필드·단위·상태·권한을 맞추고 같은 합성 데이터로 검증한다. 서버 담당은 내부 분석 방법을 바꿔도 합의한 응답을 제공한다. |
 
 [부모·자녀 화면 요구사항](02_Product_Requirements.md#31-부모-앱) · [단말 브리지와 Flutter UI](03_Engineering_and_Execution.md#41-android-플랫폼-접근) · [REST 계약](03_Engineering_and_Execution.md#6-rest-api-개괄-계약-v1)
@@ -27,7 +27,7 @@
 | 커뮤니티 목록·상세 열기 | `GET /v1/posts?topic=…`, `GET /v1/posts/{postId}` | 현재 서버가 제공하는 글은 `synthetic` 샘플이다. |
 | 자녀 단말의 새 집계 도착 | `POST /v1/activity/batches` | 서버가 업로드를 수락하고 리포트 갱신을 예약한다. 부모 홈은 저장된 최신 결과를 조회한다. |
 
-자녀의 리포트와 사용량을 조회하려면 부모의 Bearer 세션, 해당 자녀와의 가족 관계, 유효한 수집 동의가 필요하다. 합성 시연은 `source=synthetic`을 명시해 실사용 결과와 구분한다. 앱을 열 때마다 Gemini를 다시 호출할 필요가 없다. [실제 등록된 라우트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/server.go#L61) · [업로드 후 갱신](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/activity.go#L206) · [최신 리포트 조회](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/reports.go#L414)
+자녀의 리포트와 사용량을 조회하려면 부모의 Bearer 세션, 해당 자녀와의 가족 관계, 유효한 수집 동의가 필요하다. 합성 시연은 `source=synthetic`을 명시해 실사용 결과와 구분한다. 현재는 AI 호출 없이 저장된 규칙 기반 리포트를 조회한다. [실제 등록된 라우트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/server.go#L61) · [업로드 후 갱신](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/activity.go#L206) · [최신 리포트 조회](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/reports.go#L414)
 
 ## 첫 연동에서 맞출 세 가지
 
