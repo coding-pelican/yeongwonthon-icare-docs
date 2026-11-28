@@ -19,9 +19,9 @@
 | HTTP | package:http, JSON DTO | timeout, typed error, 인증 토큰 |
 | 그래픽 | Material 3, flutter_svg(필요시) | SVG 아이콘, CustomPainter 감정 얼굴 |
 | 인증 | 서버 발급 제한된 세션 + 1회용 가족 초대 | 해커톤 테스트 계정, 일반 공개 회원가입은 후속 |
-| 백엔드 | Python FastAPI + Pydantic + Uvicorn | 단일 프로세스 API, admin route 권한 분리 |
+| 백엔드 | Go `net/http` | 단일 프로세스 API, 요청 검증 및 admin route 권한 분리 |
 | DB | SQLite, WAL, 단일 서버 인스턴스 | 배포 시 persistent volume; 팀의 기존 PostgreSQL 환경이 있으면 사용 |
-| AI | Gemini API, google-genai SDK, 구조화 JSON | `GEMINI_MODEL` 설정, 서버에서만 키 사용 |
+| AI | Gemini API, Go SDK (`google.golang.org/genai`), 구조화 JSON | `GEMINI_MODEL` 설정, 서버에서만 키 사용 |
 | 장소 | 한국관광공사 국문 TourAPI 또는 출처 있는 목록 | 외부 키 없으면 큐레이션 링크, 가짜 API 응답 금지 |
 | 배포 | 공개 GitHub + Android APK, 필요시 HTTPS 호스팅 | 네트워크 실패 시 로컬 서버/명시된 데모 fixture |
 
@@ -44,6 +44,8 @@ flowchart LR
 
 ## 3. 저장소 구조
 
+아래 구조에서 `app/`과 `demo/`는 개발 예정이며, `server/`는 현재 Go 구현을 반영한다.
+
 ```text
 icare/
   README.md
@@ -60,10 +62,20 @@ icare/
     android/app/src/main/...  # 네이티브 사용 통계 브리지
     test/
   server/
-    app/{main,auth,models,db,analysis,seed}.py
-    app/routes/{family,activity,reports,community,admin}.py
-    tests/
-    requirements.txt
+    README.md                 # 서버 실행 방법과 현재 제한
+    go.mod
+    go.sum
+    cmd/server/main.go        # 서버 실행 및 환경 설정
+    internal/api/
+      server.go               # 서버 구성과 라우팅
+      auth.go                 # 데모 세션과 인증
+      families.go             # 가족, 초대, 동의 및 권한
+      activity.go             # 사용량 배치, 조회, 목표 및 삭제
+      reports.go              # 규칙 기반 리포트 및 조회
+      model.go                # Gemini 연동과 응답 검증
+      jobs.go                 # 자동 리포트 작업과 재시작 복구
+      posts.go                # 읽기 전용 합성 게시글
+      *_test.go               # API 및 분석 테스트
   demo/                       # synthetic fixture ONLY, 스크린샷/영상
 ```
 
@@ -281,7 +293,7 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 1. 서버는 입력의 시간 단위·분류·기간·품질을 검증한 후 특징량을 계산한다.
 2. Gemini에는 공개 앱 주제, 집계 지표, 변화량, 익명 근거 ID만 전달한다. 계정 식별자·연락처·사적 콘텐츠 원문은 포함하지 않는다.
 3. Gemini structured output에는 `interests[]`(keyword, category, evidenceIds, description), `actions[]`(kind, title, evidenceIds), `relatedTopics[]`, `limits[]`가 포함된다. 상황 유형과 점수는 서버 계산 결과다.
-4. Pydantic이 응답 스키마, 근거 ID, 주제 후보의 유효성을 검증한다. 근거 없는 구체 주제를 제거하고 관측 사실과 가설을 구분한다. UI는 설명과 행동을 먼저 표시하고 근거는 상세에서 제공한다.
+4. Go 서버가 응답 스키마, 근거 ID, 주제 후보의 유효성을 검증한다. 근거 없는 구체 주제를 제거하고 관측 사실과 가설을 구분한다. UI는 설명과 행동을 먼저 표시하고 근거는 상세에서 제공한다.
 5. 모델·스키마·특징량 버전과 정규화 입력을 해시하여 캐시한다. 분석은 최초 입력과 실질적 통계 변화 때 자동 수행하며, 최대 하루 4회로 제한한다. 모델 timeout 20초, 1회 재시도. 실패 시 기존 리포트와 갱신 상태를 표시한다. 기존 리포트가 없으면 관측된 앱 통계와 규칙 기반 변화 카드를 제공한다.
 
 ### 7.4 비용·규모 가설
