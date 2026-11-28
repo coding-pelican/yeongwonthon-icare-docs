@@ -8,7 +8,7 @@
 
 | 담당 | 문서 | 맡을 일 |
 |---|---|---|
-| 부모 Flutter | 제품 기획서 §3.1, §3.3–3.4 / 기술 명세 §4.4 | 홈·분석·바텀시트·사용관리·커뮤니티를 그린다. 세션을 사용해 API를 호출하고 로딩, 정보 부족, 오래된 결과, 동의 철회, 재시도를 화면에 표시한다. |
+| 부모 Flutter | 제품 기획서 §3.1, §3.3–3.4 / 기술 명세 §4.4 | 관심사 먼저 홈, 분석, 관심사 바텀시트, 커뮤니티 목록과 전체 화면 게시글 상세를 그린다. 세션을 사용해 API를 호출하고 로딩, 정보 부족, 오래된 결과, 동의 철회, 재시도를 화면에 표시한다. |
 | 자녀 Android와 Flutter 브리지 | 제품 기획서 §3.2 / 기술 명세 §4.1–4.3 | 자녀 단말에서 사용정보 접근 권한을 확인하고 OS가 허용한 통계를 집계한다. 동의한 범위 안에서 자녀 세션으로 업로드한다. |
 | 서버와 분석 | 제품 기획서 §4 / 기술 명세 §5–8 | 가족 권한과 동의를 검증하고 SQLite에 저장한다. 새 사용량을 받으면 특징량을 계산하고 리포트를 갱신한다. Gemini 사용 여부와 키는 서버에서 관리한다. |
 | 공통 | 기술 명세 §6, §10 | JSON 필드·단위·상태·권한을 맞추고 같은 합성 데이터로 검증한다. 서버 담당은 내부 분석 방법을 바꿔도 합의한 응답을 제공한다. |
@@ -22,8 +22,8 @@
 | 부모 앱 세션을 복원할 때 | `GET /v1/me` | 부모 역할과 가족 연결 상태를 확인한다. 이 커밋의 `family`에는 가족 ID만 있다. |
 | 부모 홈을 열거나 새로고침 | `GET /v1/children/{childId}/reports/latest?source=live` | `interests`, `situation`, `actions`, `generatedAt`. 결과가 없을 때는 `status`, 기존 결과를 갱신 중이면 `stale`·`refreshStatus`도 읽는다. |
 | 관심사 근거 펼치기 | 홈에서 받은 리포트를 재사용하고, 필요한 기간의 `usage`를 조회 | 관심사의 `description`과 `evidenceIds`를 사용한다. `actions`는 리포트 수준의 배열이고 비어 있을 수 있다. |
-| 분석·사용관리 열기 | `GET /v1/children/{childId}/usage?from=YYYY-MM-DD&to=YYYY-MM-DD&source=live` | 날짜별 행의 `durationMs`를 분으로 변환해 표시한다. |
-| 사용 목표 저장 | `PUT /v1/children/{childId}/usage-goals` | `dailyLimitMs`를 보내고 `enforced: false`이면 화면에는 목표 저장으로 표시한다. |
+| 분석에서 앱별 이용시간 조회 | `GET /v1/children/{childId}/usage?from=YYYY-MM-DD&to=YYYY-MM-DD&source=live` | 날짜별 행의 `durationMs`를 분으로 변환해 표시한다. |
+| 별도 사용관리 기능의 목표 저장 | `PUT /v1/children/{childId}/usage-goals` | `dailyLimitMs`를 보내고 `enforced: false`이면 화면에는 목표 저장으로 표시한다. |
 | 커뮤니티 목록·상세 열기 | `GET /v1/posts?topic=…`, `GET /v1/posts/{postId}` | 현재 서버가 제공하는 글은 `synthetic` 샘플이다. |
 | 자녀 단말의 새 집계 도착 | `POST /v1/activity/batches` | 서버가 업로드를 수락하고 리포트 갱신을 예약한다. 부모 홈은 저장된 최신 결과를 조회한다. |
 
@@ -32,7 +32,7 @@
 ## 첫 연동에서 맞출 세 가지
 
 1. **연결된 자녀 찾기.** 부모의 `GET /v1/me`는 가족 ID를 돌려주고, 리포트·사용량의 경로는 자녀 ID를 요구한다. 부모 세션에 허용된 자녀의 ID와 별칭을 `/v1/me`에 포함하면 앱이 다시 열렸을 때도 올바른 자녀를 선택할 수 있다. [현재 내 정보 응답](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/auth.go#L181)
-2. **화면의 예시 데이터 교체.** 현재 Flutter는 `Topic`과 고정 기준 시각을 사용한다. 세 홈 시안이 공통으로 읽는 리포트 자료형을 정하고, 예시 데이터와 HTTP 응답을 그 자료형에 맞춘다. 홈을 열 때 최신 리포트를 조회하면 된다. Android 릴리스 앱에서 HTTPS를 쓰려면 기본 매니페스트에 `android.permission.INTERNET`을 선언해야 한다. [부모 홈 예시 데이터](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/lib/features/parent_home/design.dart#L26) · [앱 기본 매니페스트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/android/app/src/main/AndroidManifest.xml) · [Flutter 네트워크 권한 안내](https://docs.flutter.dev/cookbook/networking/fetch-data)
+2. **화면의 예시 데이터 교체.** 현재 Flutter는 `Topic`과 고정 기준 시각을 사용한다. 홈과 분석이 공통으로 읽는 리포트 자료형을 정하고, 예시 데이터와 HTTP 응답을 그 자료형에 맞춘다. 홈을 열 때 최신 리포트를 조회하면 된다. 부모 Android 앱의 기본 매니페스트에는 HTTPS 호출에 필요한 `android.permission.INTERNET`이 선언되어 있다. [부모 홈 예시 데이터](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/lib/features/parent_home/design.dart#L26) · [앱 기본 매니페스트](https://github.com/sj03090309/yeongwonthon-icare/blob/511157686ccf110f0b9d92ce30993e28698962fa/app/android/app/src/main/AndroidManifest.xml) · [Flutter 네트워크 권한 안내](https://docs.flutter.dev/cookbook/networking/fetch-data)
 3. **빈 추천과 저장된 목표 읽기.** 규칙 기반 리포트에서 `actions`가 비어 있으면 관심사·관측 근거를 우선 표시할 수 있다. 사용 목표를 다음 접속에서도 표시하려면 저장 API와 함께 조회 응답을 정해야 한다. 현재 사용량 조회가 반환하는 값은 날짜별 사용량 행과 데이터 출처다. [규칙 기반 리포트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/reports.go#L214) · [사용량·목표 응답](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/activity.go#L273)
 
 ## 로컬에서 확인한 범위
@@ -43,7 +43,7 @@
 
 Google의 macOS ARM64 명령줄 도구를 설치했다. Flutter에서 Android SDK 플랫폼 36, Build Tools 36.0.0, JDK 21을 정상 인식했다. 앱이 지정한 NDK는 28.2.13676358이다.
 
-부모 앱의 ARM64 릴리스 빌드로 시연용 APK를 만들었다. 최소 Android 10(API 29), 타깃 API 36이며 개발용 인증서의 APK 서명 및 ZIP 정렬을 확인했다. 빌드에서 Cupertino 아이콘 폰트 경고가 한 건 나왔고, 현재 탭에서 사용하는 Material 아이콘과 한글 폰트는 APK에 포함되어 있다. 연결된 Android 기기가 없어 실기기 실행은 미검증이다.
+부모 앱의 ARM64 릴리스 빌드로 시연용 APK를 만들었다. 최소 Android 10(API 29), 타깃 API 36이며 개발용 인증서의 APK 서명 및 ZIP 정렬을 확인했다. 빌드에서 Cupertino 아이콘 폰트 경고가 한 건 나왔고, 현재 탭에서 사용하는 Material 아이콘과 한글 폰트는 APK에 포함되어 있다. 2026-11-29에는 맥의 Android 16 ARM64 에뮬레이터에서 관심사 먼저 홈과 예시 게시글 전체 화면, 시스템 뒤로가기로 목록 복귀까지 확인했다. API 게시글의 본문·댓글 표시와 새로고침은 모의 HTTP 응답을 사용한 Flutter 위젯 테스트로 확인했다. [실행 화면과 결정 기록](02_Product_Requirements.md#부모-android-화면-결정-기록)
 
 앱 저장소의 루트에서 다음 명령으로 같은 대상을 빌드할 수 있다. 검증에 사용한 버전은 Flutter 3.50.1과 Dart 3.14.0이다. [앱 실행 안내](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/README.md)
 
