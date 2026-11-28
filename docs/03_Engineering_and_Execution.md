@@ -44,14 +44,14 @@ flowchart LR
 
 ## 3. 저장소 구조
 
-아래 구조에서 `app/`과 `demo/`는 개발 예정이며, `server/`는 현재 Go 구현을 반영한다.
+앱 저장소의 `6c707fa` 기준으로 `app/`에는 Flutter 부모 홈 시안이, `demo/parent-home/`에는 시연 자료가 있다. 아래 트리는 Go 서버 구현과 자녀 단말 브리지·관리자 화면 등 후속 개발 경로를 함께 보여준다.
 
 ```text
 icare/
   README.md
   .gitignore
   .env.example
-  docs/                       # 01/02/03 기획 문서, 출처, 사용자 흐름
+  docs/                       # 기획·기술 문서, 사용자 흐름과 API 작업 분담
   app/
     lib/
       main.dart
@@ -173,6 +173,8 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 
 ## 6. REST API 개괄 계약 v1
 
+부모 앱이 각 화면에서 호출할 API, 자녀 단말과 서버의 책임, 합성 데이터로 확인한 연동 결과는 [프런트엔드와 API 작업 분담](04_Frontend_API_Integration.md)에 정리했다.
+
 기본 URL `/v1`, JSON, TLS. 인증 `Authorization: Bearer <session-token>`; 서버가 역할·가족 관계를 판단한다. ID를 전달했다고 권한을 부여하지 않는다. 모든 실데이터 API는 활성 수집 동의를 검증한다. 명시된 테스트 전용 초기화 절차를 사용하며 공개 회원가입/비밀번호 복구는 P0에 포함하지 않는다.
 
 | 우선 | Method / path | 권한 | 요청 핵심 | 응답/기능 |
@@ -185,10 +187,10 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 | P0 | GET /v1/me | authenticated | - | role, family, scopes, capabilities summary |
 | P0 | PUT /v1/me/consent | child | version, scopes, enabled | activeScopes; 철회 즉시 업로드 차단 |
 | P0 | POST /v1/activity/batches | child member | batchId, period, source, usage | accepted, duplicate, reportStatus |
-| P0 | GET /v1/children/{id}/usage | parent member | from, to | 기간별 집계 및 품질 |
+| P0 | GET /v1/children/{id}/usage | parent member | from, to, source(기본 live) | source, 기간별 사용량 행과 품질 |
 | P0 | PUT /v1/children/{id}/usage-goals | parent member | appKey?, dailyLimitMs | 저장된 목표 + enforced:false |
 | P0 | POST /v1/children/{id}/reports | parent member | period, source | 200 ready / 202 pending |
-| P0 | GET /v1/children/{id}/reports/latest | parent member | source | report/status/updatedAt |
+| P0 | GET /v1/children/{id}/reports/latest | parent member | source(기본 live) | 저장된 리포트에는 `generatedAt`이 있다. 결과가 없으면 `status`와 `source`를 반환한다. |
 | P0 | GET /v1/posts | parent | topic?,cursor? | 목록, synthetic 표시 |
 | P0 | GET /v1/posts/{id} | parent | - | 글, comments seed |
 | P0 | DELETE /v1/me/activity-data | child | - | 수집 중단 및 관련 집계·리포트 삭제 상태 |
