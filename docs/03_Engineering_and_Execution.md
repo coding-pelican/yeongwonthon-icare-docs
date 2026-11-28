@@ -162,7 +162,7 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 | consents | family_id,child_id,version,scopes,granted_at,revoked_at | 활성 범위가 필수 |
 | activity_batches | id,child_id,device_id,from_utc,to_utc,tz,source,received_at | (child_id,id) unique, live/synthetic 분리 |
 | usage_daily | batch_id,local_date,app_key?,category,duration_ms,session_count?,time_bands_json?,night_duration_ms?,quality | 단말 필터 적용, 중복 구간 대체/최신 스냅샷 |
-| derived_features | id,child_id,period,source,feature_version,features_json,input_hash | 자동 계산한 관심·변화 지표 |
+| derived_features | id,child_id,period,source,features_json,input_hash | 자동 계산한 관심·변화 지표 |
 | reports | id,child_id,period,source,input_hash,status,result_json,generated_at,model_id | 데이터 부족/실패·근거 추적 |
 | usage_goals | child_id,app_key?,daily_limit_ms,updated_at | 목표이며 OS 강제 정책 아님 |
 | posts | id,author_alias,scope,tags,title,body,created_at,source | P0 seed read-only, P1 쓰기 |
@@ -221,6 +221,11 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 ```
 
 서버가 인증 세션으로 childId를 결정한다. 최대 7일, 500행, 128KiB. 음수·미래 시간·24시간 초과 이용량·잘못된 시간대별 합계는 422. `sessionCount`가 관측 불가능하면 null이다. 동일 앱·날짜 스냅샷을 중복 합산하지 않는다. `live`와 `synthetic`은 별도 집계 및 표시한다.
+수집 기간은 시작을 포함하고 종료를 포함하지 않는다. 종료가 현지 자정이면 그 자정이 시작하는 날짜는 해당 배치의 수집일에 포함되지 않는다. 각 행의 이용시간은 해당 현지 날짜와 수집 기간이 겹치는 시간을 초과할 수 없다.
+`timeBands`의 키는 `morning`, `afternoon`, `evening`, `night`이며 값이 0인 시간대는 생략할 수 있다. 합계는 `durationMs`와 같아야 한다.
+
+각 사용량 항목의 `id`는 자녀와 데이터 출처별로 서로 다른 날짜·앱 항목을 구분해야 한다. 동일 날짜·앱의 스냅샷을 갱신할 때는 기존 `id`를 재사용할 수 있으며, 다른 항목과 근거 ID가 충돌하면 409를 반환한다.
+동일 날짜·앱에는 수집 종료 시각이 더 오래된 배치를 적용하지 않는다. 종료 시각이 같으면 나중에 도착한 스냅샷을 적용한다.
 
 응답: `{"accepted":true,"duplicate":false,"reportStatus":"pending","batchId":"demo-batch-001"}`.
 
@@ -235,7 +240,7 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
   "generatedAt":"2026-11-28T14:30:00Z",
   "coverage":{"days":2,"quality":"limited"},
   "interests":[{"keyword":"마인크래프트","category":"게임·제작","score":100,"confidence":"low","evidenceIds":["u1","u2"],"description":"이틀 동안 마인크래프트를 반복적으로 이용했습니다. 건축이나 제작 활동에 흥미가 있을 수 있습니다."}],
-  "situation":{"kind":"insufficient_baseline","icon":"neutral","evidenceIds":["u1","u2"],"message":"오늘 마인크래프트 이용이 어제보다 30분 늘었어요."},
+  "situation":{"kind":"insufficient_baseline","icon":"neutral","evidenceIds":[],"message":"변화 분석에 필요한 충분한 기준 기간이 없습니다."},
   "actions":[{"kind":"conversation","title":"오늘 마인크래프트에서 무엇을 만들었는지 물어보세요.","evidenceIds":["u1","u2"]}],
   "relatedTopics":["마인크래프트","건축·제작"],
   "limits":["게임 내부 행동은 관찰하지 않았습니다.","장기 변화 분석에는 7일 이상의 기준 기간이 필요합니다."]
@@ -282,6 +287,9 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 
 오늘의 통계를 이전 7개 완전 관측일의 같은 시간대 통계와 비교한다. 기준일 7개 미만이면 `insufficient_baseline`으로 처리하되 관측 가능한 변화와 일반적인 대화 소재는 제공한다. 전체 이용시간과 야간 이용시간의 증가/감소를 각각 계산한다.
 
+같은 시각까지 비교하려면 사용량 행의 선택 필드 `comparison`에 현지 시각 `until` (`HH:MM`)과 해당 날짜 자정부터 그 시각까지의 `durationMs`, `nightDurationMs`, `timeBands`를 제공한다. 비교 대상일과 이전 7일의 모든 행은 동일한 시각·시간대로 완전 관측되어야 하며, 비교 구간은 배치 수집 범위에 포함되어야 한다. 이 데이터가 없으면 모든 날이 같은 시간대에서 하루 전체를 관측한 경우 일별 값을 비교하고, 그렇지 않으면 `insufficient_baseline`을 반환한다. 수집 클라이언트 연동은 아직 검증되지 않았다.
+비교 가능한 경우 상황의 `evidenceIds`에는 비교 대상일과 이전 7일의 사용량 항목 ID를 포함한다. 기준이 부족해 비교하지 못한 경우 근거 목록은 비워 둔다.
+
 - `night_increase`: 야간 이용이 기준 평균의 2배 이상이며 30분 이상 증가.
 - `usage_increase`: 전체 사용시간이 기준 평균의 1.5배 이상이며 45분 이상 증가.
 - `usage_decrease`: 전체 사용시간이 기준 평균의 0.5배 이하이며 45분 이상 감소.
@@ -296,7 +304,7 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 2. Gemini에는 공개 앱 주제, 집계 지표, 변화량, 익명 근거 ID만 전달한다. 계정 식별자·연락처·사적 콘텐츠 원문은 포함하지 않는다.
 3. Gemini structured output에는 `interests[]`(keyword, category, evidenceIds, description), `actions[]`(kind, title, evidenceIds), `relatedTopics[]`, `limits[]`가 포함된다. 상황 유형과 점수는 서버 계산 결과다.
 4. Go 서버가 응답 스키마, 근거 ID, 주제 후보의 유효성을 검증한다. 근거 없는 구체 주제를 제거하고 관측 사실과 가설을 구분한다. UI는 설명과 행동을 먼저 표시하고 근거는 상세에서 제공한다.
-5. 모델·스키마·특징량 버전과 정규화 입력을 해시하여 캐시한다. 분석은 최초 입력과 실질적 통계 변화 때 자동 수행하며, 최대 하루 4회로 제한한다. 모델 timeout 20초, 1회 재시도. 실패 시 기존 리포트와 갱신 상태를 표시한다. 기존 리포트가 없으면 관측된 앱 통계와 규칙 기반 변화 카드를 제공한다.
+5. 모델 이름과 정규화 입력을 해시하여 캐시한다. 분석은 최초 입력과 실질적 통계 변화 때 자동 수행하며, 최대 하루 4회로 제한한다. 모델 timeout 20초, 1회 재시도. 실패 시 기존 리포트와 갱신 상태를 표시한다. 기존 리포트가 없으면 관측된 앱 통계와 규칙 기반 변화 카드를 제공한다.
 
 ### 7.4 비용·규모 가설
 
