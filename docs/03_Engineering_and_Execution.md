@@ -93,7 +93,7 @@ icare/
 | D04 | 이용 날짜·시간대 | 로컬 날짜 및 시간대별 집계 | P0 |
 | D05 | 화면 활성 시간 | OS 사용 이벤트 | P1 |
 | D06 | 공개 앱 명칭·카테고리·설명 | PackageManager 및 공개 카탈로그 | P0, 단말에서 정규화 |
-| D07 | YouTube 이용 | 앱별 사용 통계 | P0; 세부 시청 주제는 일반 통계로 제공되지 않음 |
+| D07 | YouTube 이용 | 앱별 사용 통계 | P0. 영상 제목과 재생 상태는 [별도 검증](#45-youtube-재생-정보-검증)을 진행 중 |
 | D08 | 브라우저·검색 앱 이용 | 앱별 사용 통계 | P0; 검색어 원문 제외 |
 | D09 | 방문 사이트 | 공식적으로 허용된 별도 데이터 제공 경로 필요 | 후속; URL 원문 추적 없음 |
 | D10 | 게임 활동 | 앱 이름·사용시간·세션 | P0; 게임 내부 활동은 공식 제공 데이터가 있는 경우만 확장 |
@@ -147,6 +147,40 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 ### 4.4 Flutter UI 구현 규칙
 
 `MaterialApp` + `NavigationBar`/`IndexedStack`로 4탭 상태 보존. `ChangeNotifier`를 AppSession, FamilyStore, UsageStore, ReportStore로 나누고 DTO/Repository는 UI와 분리한다. 키워드 세부는 `showModalBottomSheet`로 처리한다. `SafeArea`, `LayoutBuilder`, `ListView`, `MediaQuery.textScalerOf`, `Semantics`로 화면 크기·큰 글씨 대응. 접근성에는 최소 터치 영역, 명확한 레이블, 텍스트 대비가 포함된다. SVG는 `flutter_svg`를 사용하거나 간단한 얼굴은 `CustomPainter`로 그린다. 유리 효과는 `ClipRRect` + 국소 `BackdropFilter`, `AnimatedScale` + `AnimatedOpacity`로 구현하고 프로파일링 결과에 따라 blur를 끈다. iOS의 Liquid Glass 시스템 컴포넌트를 Android에 그대로 포팅하는 것이 아니라 비슷한 시각 표현을 Flutter로 구성하는 것이다. 화면 360dp 및 폰트 200%, 앱 회전/재진입에서 overflow·정보 소실을 테스트한다.
+
+### 4.5 YouTube 재생 정보 검증
+
+2026-11-29 기준. 아이케어의 앱 이용 기록은 Android 이용 통계를 기반으로 하며, YouTube와 게임의 앱별 이용 시간과 세션을 보여준다. 영상의 제목으로 관심사 근거를 보강할 수 있는지 독립 디버그 APK로 확인한다.
+
+#### 로컬 검증 방식
+
+검증 앱에서 관찰 범위를 고지한 뒤, 사용자가 Android 알림 접근을 켜고 **90초 관찰 시작**을 직접 누른다. Android의 알림 접근은 여러 앱의 알림에 접근할 수 있는 권한이다. 검증 앱은 이 권한으로 활성 미디어 세션을 조회하고 YouTube 패키지(`com.google.android.youtube`)의 제목과 재생 상태만 읽는다. 기록은 기기 메모리와 검증 화면에서만 확인할 수 있다. [Android MediaSessionManager](https://developer.android.com/reference/android/media/session/MediaSessionManager#getActiveSessions(android.content.ComponentName))
+
+#### 확인한 결과
+
+| 항목 | 관찰 결과 |
+|---|---|
+| 빌드 | 독립 디버그 APK 빌드, Lint 실행, APK 서명 검증 완료 |
+| 합성 미디어 세션 | Android 16 에뮬레이터에서 대상 테스트 앱의 제목 전환과 재생·일시정지 상태 표시 확인 |
+| 패키지 제한 | 다른 테스트 앱의 미디어 세션을 동시에 활성화했을 때 그 제목이 관찰 기록에 들어오지 않는 것을 확인 |
+| 권한 | 권한을 켜기 전 시작 버튼 비활성화, 관찰 중 권한 철회 후 기록 삭제와 시작 버튼 비활성화 확인 |
+
+테스트에 사용한 에뮬레이터에는 YouTube와 Play 스토어가 없었다. 위 결과는 Android 미디어 세션이 제공한 합성 데이터의 처리 검증이다. 실제 YouTube가 제목을 제공하는지와 어느 재생 화면에서 신호가 정확한지는 실기기 확인이 필요하다.
+
+#### 실기기에서 확인할 항목
+
+동의한 성인 테스트 기기에 검증 APK를 설치하고 Android·YouTube 버전을 기록한다. 제목을 알고 있는 공개 영상 두 개를 준비하고 관찰을 시작한다.
+
+| 시험 | 확인할 내용 |
+|---|---|
+| 일반 영상 재생과 다음 영상 전환 | 화면의 제목과 관찰 제목이 일치하는지, 전환 중 이전 제목이 남거나 중복되는지 |
+| 일시정지·재개, 전체화면, 화면 속 화면 | 재생 상태가 실제 동작에 맞게 바뀌는지, 제목이 비거나 다른 값으로 바뀌는지 |
+| 홈 추천·검색·자동 미리보기, 광고, Shorts | 제목이 노출되는 범위와 신호를 기록하고 일반 영상 재생 신호로 잘못 해석될 수 있는 경우를 확인 |
+| 다른 앱 재생과 권한 철회 | 다른 앱 제목이 기록에 나타나는지, 권한 철회 시 관찰이 종료되고 화면이 비워지는지 |
+
+제목이 안정적으로 확인되고 탐색·광고 신호를 구분할 수 있는 재생 화면에 한해 **영상 제목에서 추정한 주제**로 리포트에 연결하는 방안을 검토한다. 미디어 세션 상태만으로 시청 시간이나 완주 여부를 확정할 수 없다. 제목이 부족할 때는 YouTube 플레이어에 노출되는 접근성 텍스트를 별도 검증한다. 배포 시에는 8절의 모니터링 앱 정책과 수집 고지·동의 요건을 적용한다. Google Data Portability API는 18세 미만 계정을 지원하지 않는다. [Google Play 접근성 정책](https://support.google.com/googleplay/android-developer/answer/16558241?hl=en) · [Google Play 모니터링 앱 정책](https://support.google.com/googleplay/android-developer/answer/9888380?hl=en) · [Data Portability API 지원 범위](https://developers.google.com/data-portability/user-guide/overview)
+
+게임 내 활동은 대상 게임마다 공식 연동에서 확인할 수 있는 모드·맵 등부터 조사한다.
 
 ## 5. 데이터 모델 (논리 스키마)
 
