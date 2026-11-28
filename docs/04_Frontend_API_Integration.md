@@ -31,6 +31,8 @@
 
 ## 첫 연동에서 맞출 세 가지
 
+현재 개발 중인 Go 서버에는 부모 `/v1/me`의 `children` ID 목록과 `GET /v1/children/{childId}/usage-goals`가 추가되어 있다. 자녀 별칭은 아직 제공하지 않으며, 목표 조회에는 가족 권한과 활성 사용량 동의가 필요하다. 아래 설명은 명시된 커밋 시점의 검증 결과다.
+
 1. **연결된 자녀 찾기.** 부모의 `GET /v1/me`는 가족 ID를 돌려주고, 리포트·사용량의 경로는 자녀 ID를 요구한다. 부모 세션에 허용된 자녀의 ID와 별칭을 `/v1/me`에 포함하면 앱이 다시 열렸을 때도 올바른 자녀를 선택할 수 있다. [현재 내 정보 응답](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/auth.go#L181)
 2. **화면의 예시 데이터 교체.** 현재 Flutter는 `Topic`과 고정 기준 시각을 사용한다. 세 홈 시안이 공통으로 읽는 리포트 자료형을 정하고, 예시 데이터와 HTTP 응답을 그 자료형에 맞춘다. 홈을 열 때 최신 리포트를 조회하면 된다. Android 릴리스 앱에서 HTTPS를 쓰려면 기본 매니페스트에 `android.permission.INTERNET`을 선언해야 한다. [부모 홈 예시 데이터](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/lib/features/parent_home/design.dart#L26) · [앱 기본 매니페스트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/app/android/app/src/main/AndroidManifest.xml) · [Flutter 네트워크 권한 안내](https://docs.flutter.dev/cookbook/networking/fetch-data)
 3. **빈 추천과 저장된 목표 읽기.** 규칙 기반 리포트에서 `actions`가 비어 있으면 관심사·관측 근거를 우선 표시할 수 있다. 사용 목표를 다음 접속에서도 표시하려면 저장 API와 함께 조회 응답을 정해야 한다. 현재 사용량 조회가 반환하는 값은 날짜별 사용량 행과 데이터 출처다. [규칙 기반 리포트](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/reports.go#L214) · [사용량·목표 응답](https://github.com/sj03090309/yeongwonthon-icare/blob/6c707fafa5cb75094ff225118ea0d8e1b5832651/server/internal/api/activity.go#L273)

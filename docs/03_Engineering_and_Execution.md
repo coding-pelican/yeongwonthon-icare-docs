@@ -184,11 +184,12 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 | P0 | POST /v1/families | parent | alias?, regionCode? | familyId |
 | P0 | POST /v1/families/{id}/invites | parent member | - | code, expiresAt |
 | P0 | POST /v1/families/join | child | code, consentVersion, scopes | familyId, membershipStatus |
-| P0 | GET /v1/me | authenticated | - | role, family, scopes, capabilities summary |
+| P0 | GET /v1/me | authenticated | - | role, family, 부모에게 연결된 children ID, scopes, capabilities summary |
 | P0 | PUT /v1/me/consent | child | version, scopes, enabled | activeScopes; 철회 즉시 업로드 차단 |
 | P0 | POST /v1/activity/batches | child member | batchId, period, source, usage | accepted, duplicate, reportStatus |
 | P0 | GET /v1/children/{id}/usage | parent member | from, to, source(기본 live) | source, 기간별 사용량 행과 품질 |
 | P0 | PUT /v1/children/{id}/usage-goals | parent member | appKey?, dailyLimitMs | 저장된 목표 + enforced:false |
+| P0 | GET /v1/children/{id}/usage-goals | parent member | - | 저장된 목표 목록; 활성 동의 필요 |
 | P0 | POST /v1/children/{id}/reports | parent member | period, source | 200 ready / 202 pending |
 | P0 | GET /v1/children/{id}/reports/latest | parent member | source(기본 live) | 저장된 리포트에는 `generatedAt`이 있다. 결과가 없으면 `status`와 `source`를 반환한다. |
 | P0 | GET /v1/posts | parent | topic?,cursor? | 목록, synthetic 표시 |
@@ -200,7 +201,7 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 | P1 | GET /v1/activities/recommendations | parent | topic,regionCode | 검증된 장소/활동 링크 |
 | P1 | GET /v1/admin/overview | admin | period | 집계·실패율·게시글 관리, 개인 활동 미포함 |
 
-구현 예산을 위해 `POST /reports`와 `GET /reports/latest`를 하나의 분석 서비스로 공유하고, P0 커뮤니티는 고정 seed 파일 기반 목록/상세여도 된다. 실제 저장/쓰기라고 발표하지 않는다. P0 API 15개(health 포함); UI에 필요한 endpoint부터 구현한다. 샌드박스의 `sessions/demo`는 환경 변수로 활성화한 폐쇄 테스트 전용이며 범용 공개 서비스의 인증으로 사용하지 않는다. 초대 코드 TTL 10분, rate limit, 단일 사용, 기존 멤버 권한 확인.
+구현 예산을 위해 `POST /reports`와 `GET /reports/latest`를 하나의 분석 서비스로 공유하고, P0 커뮤니티는 고정 seed 파일 기반 목록/상세여도 된다. 실제 저장/쓰기라고 발표하지 않는다. P0 API 16개(health 포함); UI에 필요한 endpoint부터 구현한다. 샌드박스의 `sessions/demo`는 환경 변수로 활성화한 폐쇄 테스트 전용이며 범용 공개 서비스의 인증으로 사용하지 않는다. 초대 코드 TTL 10분, rate limit, 단일 사용, 기존 멤버 권한 확인.
 
 ### 6.1 집계 업로드 예시
 
@@ -381,5 +382,3 @@ API 테스트 예시: unauthorized=401, unrelated parent=403, revoked consent=40
 - Gemini structured output: https://ai.google.dev/gemini-api/docs/structured-output
 - 한국관광공사 국문 관광정보 서비스: https://www.data.go.kr/data/15101578/openapi.do
 - 추가 내부 자료: T1 Android 기술 조사 대화(2026-11-28 21:42 출력), R4/R5/R6, S1 홈 알림 스케치, 기존 v0.3 회의록, 공식 OT.
-
-
