@@ -256,7 +256,11 @@ CREATE TABLE IF NOT EXISTS billing_events (
 
 단일 자녀 응답은 `source`, `kind`, `period`(`from`, `to`), `coverage`(`observedDays`, `expectedDays`, `quality`), `observedDurationMs`, `topics`, `comparison`, `recommendations`, `limits`를 반환한다. `topics` 항목에는 `keyword`, `category`, `durationMs`, `days`, `evidenceIds`가 들어간다. `recommendations`는 근거가 연결된 규칙 기반 대화 제안이다. `quality`는 `complete`, `partial`, `unavailable` 중 하나다. 현재와 직전 기간의 모든 날짜가 완전 관측되고 시간대가 같을 때만 `comparison`에 이전 기간, 총 이용 시간 증감 및 `topicChanges` 주제별 증감이 들어간다. 그 외에는 `null`이다.
 
+`days`는 날짜별 관측 상태와 이용량을, `categories`는 관측된 분야별 이용량을 제공한다. 월간 `weeklyBuckets`는 실제 시작·종료 날짜를 포함한 최대 7일 구간이며, 주제별 `daily`, `apps`, `sessionCount`와 `score`는 상세 관측 및 기간 내 상대 점수다. 세션 수를 알 수 없으면 `null`이다. 비교할 이전 이용량이 0이면 `changePercent`는 `null`이다. 종료일이 관측 시간대의 오늘인 경우 비교는 어제까지의 완료된 날짜를 기준으로 하며 `currentFrom`과 `currentTo`를 확인한다. 추천은 `recommendationMode: rule_based`와 `conversation`, `activity`, `explore` 유형 및 관측 근거를 포함한다.
+
 다자녀 응답은 같은 `source`, `kind`, `period`와 자녀별 `childId`, `coverage`, `observedDurationMs`, `topics`를 담은 `children`, 두 명 이상의 자녀에게서 관측된 분류를 담은 `sharedCategories`, `limits`를 반환한다. 동의하지 않거나 동의를 철회한 자녀는 결과에서 제외한다. 서로 다른 가족의 데이터는 반환하지 않는다.
+
+`familyActivities`는 두 명 이상의 자녀에게 관측이 있을 때만 제공한다. 공통 분야가 있으면 자녀별 근거를 포함하며, 없으면 특정 관심사를 단정하지 않는 일반 가족 활동을 제안한다.
 
 기록이 없는 날짜를 사용 시간이 0인 날짜로 취급하지 않는다. 부분 관측은 실제 전체 이용량이나 확정된 변화가 아니다. 앱 사용 통계로 앱 내부 콘텐츠나 감정을 알 수 없다. 잘못된 기간·날짜·출처는 `422 INVALID_RANGE`, 자격이나 가족 관계가 없으면 `403 FORBIDDEN`, 단일 자녀의 수집 동의가 없으면 `403 CONSENT_REQUIRED`를 반환한다.
 
