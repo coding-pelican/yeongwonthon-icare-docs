@@ -29,6 +29,18 @@
 
 자녀의 리포트와 사용량을 조회하려면 부모의 Bearer 세션, 해당 자녀와의 가족 관계, 유효한 수집 동의가 필요하다. 합성 시연은 `source=synthetic`을 명시해 실사용 결과와 구분한다. 현재는 AI 호출 없이 저장된 규칙 기반 리포트를 조회한다. [실제 등록된 라우트](https://github.com/sj03090309/yeongwonthon-icare/blob/53c8c05fa0d71335c13320dd66af934c3d6d2501/server/internal/api/server.go#L89) · [업로드 후 갱신](https://github.com/sj03090309/yeongwonthon-icare/blob/53c8c05fa0d71335c13320dd66af934c3d6d2501/server/internal/api/activity.go#L185) · [최신 리포트 조회](https://github.com/sj03090309/yeongwonthon-icare/blob/53c8c05fa0d71335c13320dd66af934c3d6d2501/server/internal/api/reports.go#L559)
 
+### 확장 리포트 연동 계약
+
+확장 리포트 서버와 부모 앱 화면 연동을 진행 중이다. 화면에서 제공 가능 여부는 부모 구독 응답의 `entitlements`와 `availableBenefits`를 함께 확인하고, 서버도 이용 자격을 검증한다. 기존 무료 최신 리포트는 유지한다.
+
+| 사용자 동작 | API | 조건 |
+|---|---|---|
+| 주간 확장 분석 | `GET /v1/children/{childID}/reports/extended?source=live&period=weekly&end=2026-11-29` | BLUE 또는 GOLD, 해당 가족 및 수집 동의 |
+| 월간 확장 분석 | 같은 경로에서 `period=monthly` | GOLD, 해당 가족 및 수집 동의 |
+| 다자녀 분석 | `GET /v1/reports/multi-child?source=live&period=monthly&end=2026-11-29` | GOLD, 동의한 같은 가족의 자녀만 포함 |
+
+`source`는 `live` 또는 `synthetic`, `period`는 `weekly` 또는 `monthly`, `end`는 마지막 날짜이며 모두 필수다. 각각 최근 7일 또는 최근 30일을 포함한다. 단일 자녀 응답은 `coverage`, `observedDurationMs`, `topics`, `comparison`, `limits`를 포함한다. 다자녀 응답의 `children`은 자녀별 관측과 관심 분류를 담고 `sharedCategories`는 두 명 이상에게 관측된 공통 분류만 담는다. 비교 결과는 관측 조건을 만족하지 않으면 `null`이다. 빈 데이터와 부분 관측을 완전한 0 또는 실제 전체 이용량으로 표시하지 않는다. 상세 필드와 오류 코드는 [사업 모델 명세 §6.7](06_Business_Model_and_Billing.md#67-주간월간-및-다자녀-분석-api)을 따른다.
+
 예시 모드에서는 11월 27일·28일에 해당하는 앱 내 예시 기록을 날짜별 이용 기록에서 볼 수 있다. 로컬 API에 연결된 경우 보호자 세션에서 선택한 자녀의 오늘 포함 최근 7일 범위 안에서 받은 실사용 기록을 보여준다. 날짜는 서버가 반환한 `localDate`를 기준으로 그룹화한다.
 
 ## 가족 연결과 데이터 상태
