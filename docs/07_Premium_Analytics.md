@@ -3,6 +3,8 @@
 2026-11-29 · 영원톤 1팀  
 기준: 애플리케이션 main `861b4873251932f6ed861d42218f5d2baea4ae87` · [사업 모델 및 구독·계정 연동 명세](06_Business_Model_and_Billing.md)
 
+> 이 문서는 위 기준 시점에 작성된 상세 목표 명세다. 이후 주간·월간 관측 집계, 완전 관측 기간의 총량·주제별 비교, 관측 근거가 있는 규칙 기반 대화 제안과 다자녀 공통 분류가 구현됐다. 현재 API와 Android 화면의 실제 계약은 [사업 모델 명세 §6.7](06_Business_Model_and_Billing.md#67-주간월간-및-다자녀-분석-api)과 [프런트 연동 명세](04_Frontend_API_Integration.md)를 따른다. 이 문서의 날짜별 상세 통계, 활동·확장 소재 추천, 가족 공통 활동 제안, AI 추천 캐시 및 그 밖의 세부 계약은 구현 완료를 뜻하지 않는다. AI 연동은 별도 담당자가 진행한다.
+
 ## 1. 제품 범위
 
 I-CARE PASS의 유료 혜택은 자동 수집된 자녀의 앱 이용 기록을 더 상세하게 이해하고, 부모가 자녀와 대화하거나 함께 활동할 수 있게 하는 분석 기능이다. 구독 상품의 선택 및 가상 결제에 이어 실제 분석 결과를 제공함으로써 BASIC, BLUE, GOLD의 가치 차이를 형성한다.
@@ -32,7 +34,7 @@ flowchart TD
     E --> G[공개 주제 기반 AI 추천 캐시]
 ```
 
-현재 `billing.go`는 6개 유료 혜택을 정의하고 있으며 `availableBillingBenefits`에는 `subscription_badge`만 등록되어 있다. 기존 `entitlements`와 `availableBenefits`의 의미를 유지한다. 구현 및 검증된 기능만 `availableBillingBenefits`에 추가한다.
+현재 `billing.go`는 6개 유료 혜택을 정의하고 있으며 구현된 기본 범위를 `availableBillingBenefits`에 등록한다. `entitlements`는 이용 자격을 나타내며, 각 혜택의 실제 범위는 사업 모델 명세를 따른다.
 
 현재 `GET /v1/children/{childID}/usage`는 날짜 범위로 일별 기록을 조회한다. `POST /v1/children/{childID}/reports`의 기간은 최대 7일이며 `reports`의 기본키는 `(child_id, source)`이다. 기간별 유료 분석은 이 최신 리포트 저장 및 갱신 흐름과 분리한다. 기존 `reports` 및 `report_jobs`를 덮어쓰지 않는다. 초기 구현은 요청 시 집계하여 반환하며 별도 리포트 테이블이나 백그라운드 작업을 추가하지 않는다.
 
