@@ -7,3 +7,4 @@
 - [프런트엔드와 API 작업 분담](docs/04_Frontend_API_Integration.md)
 - [작업 브랜치와 서브모듈 통합 안내](docs/05_Integration_Guide.md)
 - [사업 모델 및 구독·계정 연동 명세](docs/06_Business_Model_and_Billing.md)
+- [유료 분석 혜택 구현 명세](docs/07_Premium_Analytics.md)
