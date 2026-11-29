@@ -226,6 +226,8 @@ Digital Wellbeing의 기본 사용 제한과 I-CARE의 관리 권한은 별개�
 | P0 | GET /v1/children/{id}/usage-goals | parent member | - | 저장된 목표 목록; 활성 동의 필요 |
 | P0 | POST /v1/children/{id}/reports | parent member | period, source | 200 ready / 202 pending |
 | P0 | GET /v1/children/{id}/reports/latest | parent member | source(기본 live) | 저장된 리포트에는 `generatedAt`이 있다. 결과가 없으면 `status`와 `source`를 반환한다. |
+| P1 | GET /v1/children/{id}/reports/extended | BLUE 주간 / GOLD 월간, 연결 및 동의 | source, period, end | 관측 범위, 관심 분류, 비교 가능한 기간의 증감, 근거 기반 대화 제안 |
+| P1 | GET /v1/reports/multi-child | GOLD 부모 | source, period, end | 동의한 자녀별 관측 및 공통 분류 |
 | P0 | GET /v1/posts | parent | topic?,cursor? | 목록, synthetic 표시 |
 | P0 | GET /v1/posts/{id} | parent | - | 글, comments seed |
 | P0 | DELETE /v1/me/activity-data | child | - | 수집 중단 및 관련 집계·리포트 삭제 상태 |

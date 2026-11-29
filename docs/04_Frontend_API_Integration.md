@@ -29,13 +29,25 @@
 
 자녀의 리포트와 사용량을 조회하려면 부모의 Bearer 세션, 해당 자녀와의 가족 관계, 유효한 수집 동의가 필요하다. 합성 시연은 `source=synthetic`을 명시해 실사용 결과와 구분한다. 현재는 AI 호출 없이 저장된 규칙 기반 리포트를 조회한다. [실제 등록된 라우트](https://github.com/sj03090309/yeongwonthon-icare/blob/53c8c05fa0d71335c13320dd66af934c3d6d2501/server/internal/api/server.go#L89) · [업로드 후 갱신](https://github.com/sj03090309/yeongwonthon-icare/blob/53c8c05fa0d71335c13320dd66af934c3d6d2501/server/internal/api/activity.go#L185) · [최신 리포트 조회](https://github.com/sj03090309/yeongwonthon-icare/blob/53c8c05fa0d71335c13320dd66af934c3d6d2501/server/internal/api/reports.go#L559)
 
+### 확장 리포트 연동 계약
+
+부모 앱 분석 화면에서 확장 리포트를 조회한다. 서버는 이용 자격, 가족 관계 및 수집 동의를 검증한다. 기존 무료 최신 리포트는 유지한다.
+
+| 사용자 동작 | API | 조건 |
+|---|---|---|
+| 주간 확장 분석 | `GET /v1/children/{childID}/reports/extended?source=live&period=weekly&end=2026-11-29` | BLUE 또는 GOLD, 해당 가족 및 수집 동의 |
+| 월간 확장 분석 | 같은 경로에서 `period=monthly` | GOLD, 해당 가족 및 수집 동의 |
+| 다자녀 분석 | `GET /v1/reports/multi-child?source=live&period=monthly&end=2026-11-29` | GOLD, 동의한 같은 가족의 자녀만 포함 |
+
+`source`는 `live` 또는 `synthetic`, `period`는 `weekly` 또는 `monthly`, `end`는 마지막 날짜이며 모두 필수다. 각각 최근 7일 또는 최근 30일을 포함한다. 단일 자녀 응답은 `coverage`, `observedDurationMs`, `topics`, `comparison`, `recommendations`, `limits`를 포함한다. 다자녀 응답의 `children`은 자녀별 관측과 관심 분류를 담고 `sharedCategories`는 두 명 이상에게 관측된 공통 분류만 담는다. 비교 결과와 주제별 증감은 관측 조건을 만족하지 않으면 표시하지 않는다. 빈 데이터와 부분 관측을 완전한 0 또는 실제 전체 이용량으로 표시하지 않는다. 상세 필드와 오류 코드는 [사업 모델 명세 §6.7](06_Business_Model_and_Billing.md#67-주간월간-및-다자녀-분석-api)을 따른다.
+
 예시 모드에서는 11월 27일·28일에 해당하는 앱 내 예시 기록을 날짜별 이용 기록에서 볼 수 있다. 로컬 API에 연결된 경우 보호자 세션에서 선택한 자녀의 오늘 포함 최근 7일 범위 안에서 받은 실사용 기록을 보여준다. 날짜는 서버가 반환한 `localDate`를 기준으로 그룹화한다.
 
 ## 가족 연결과 데이터 상태
 
 ‘내 정보’에서 보호자 테스트 세션을 열고 자녀 연결 코드를 발급한다. 자녀 기기에서 ‘자녀 기기 연결’을 열어 10분 이내에 초대를 수락하고 이름을 선택적으로 입력한 뒤 `usage` 공유에 동의하면 부모의 `/v1/me`에 해당 자녀가 나타난다. 연결 후 자녀는 동의를 철회하거나 다시 설정할 수 있다. 홈과 분석은 가족이 없을 때 연결 방법을, 자녀는 있으나 기록이 없을 때 해당 탭의 빈 상태를 표시한다. 동의를 철회하면 서버가 해당 조회를 거부하고 화면이 동의 안내로 바뀐다.
 
-Android의 부모·자녀 테스트 세션은 역할별 보안 저장소에서 복원한다. 다른 플랫폼에서는 앱 프로세스나 브라우저 페이지를 다시 열 때 새로 발급된다. 자동 수집과 전송은 아직 구현 중이다. [부모 앱 동작과 엔드포인트](https://github.com/sj03090309/yeongwonthon-icare/blob/d352ab8/app/README.md#실행)
+Android의 부모·자녀 테스트 세션은 역할별 보안 저장소에서 복원한다. 자녀 앱은 동의와 권한을 확인해 WorkManager로 사용 기록을 자동 수집하고 전송을 재시도한다. 예약 실행은 Android 정책에 따라 지연될 수 있다. [부모 앱 동작과 엔드포인트](https://github.com/sj03090309/yeongwonthon-icare/blob/main/app/README.md#실행)
 
 ## 관리자 서비스 활동과 회원 현황
 

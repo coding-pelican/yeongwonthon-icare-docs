@@ -32,11 +32,13 @@ I-CARE는 자녀의 스마트폰 사용 관리를 초기 이용 동기로 삼고
 | 혜택 코드 | 현재 구현 범위 |
 |---|---|
 | `subscription_badge` | 계정 등급 표시 및 구독 배지 |
-| `detailed_interests` | 제공 예정 |
-| `weekly_report` | 제공 예정: 기존 최근 7일 사용 기록 조회와 별개의 확장 분석 |
-| `monthly_report` | 제공 예정 |
-| `enhanced_recommendations` | 제공 예정 |
-| `multi_child_analysis` | 제공 예정 |
+| `detailed_interests` | 관측 주제별 이용 시간과 관측 일수 |
+| `weekly_report` | 최근 7일 관측과 직전 기간 비교 |
+| `monthly_report` | 최근 30일 관측과 직전 기간 비교 |
+| `enhanced_recommendations` | 관측 근거가 연결된 규칙 기반 대화 제안 |
+| `multi_child_analysis` | 동의한 자녀별 관측과 공통 분류 |
+
+확장 리포트는 부모 앱 분석 화면에서 조회한다. 실제 사용 가능 상태는 서버가 반환하는 `availableBenefits`와 이용 자격을 따른다.
 
 배지는 유료 상품 이용 등급을 나타내며, 신원 인증이나 학부모 자격 인증을 의미하지 않는다. 광고 구매 여부는 AI 추천·교육기관 평가 점수에 영향을 주지 않는다.
 
@@ -167,7 +169,7 @@ CREATE TABLE IF NOT EXISTS billing_events (
       "benefits": ["subscription_badge", "detailed_interests", "weekly_report", "enhanced_recommendations", "monthly_report", "multi_child_analysis"]
     }
   ],
-  "availableBenefits": ["subscription_badge"]
+  "availableBenefits": ["subscription_badge", "detailed_interests", "weekly_report", "enhanced_recommendations", "monthly_report", "multi_child_analysis"]
 }
 ```
 
@@ -192,7 +194,7 @@ CREATE TABLE IF NOT EXISTS billing_events (
     "monthlyReport": false,
     "multiChildAnalysis": false
   },
-  "availableBenefits": ["subscription_badge"],
+  "availableBenefits": ["subscription_badge", "detailed_interests", "weekly_report", "enhanced_recommendations", "monthly_report", "multi_child_analysis"],
   "updatedAt": "2026-11-28T20:30:00Z"
 }
 ```
@@ -243,6 +245,21 @@ CREATE TABLE IF NOT EXISTS billing_events (
 | 409 | 동일 요청 키의 다른 상품 변경 |
 | 500 | 저장 또는 서버 내부 오류 |
 
+### 6.7 주간·월간 및 다자녀 분석 API
+
+부모 Bearer 세션을 사용한다. 파라미터 `source`는 `live` 또는 `synthetic`, `period`는 `weekly` 또는 `monthly`, `end`는 `YYYY-MM-DD` 형식의 마지막 날짜다. 세 값은 모두 필수다. 날짜 범위는 `end`를 포함해 주간 7일, 월간 30일이다.
+
+| Method | Endpoint | 이용 자격 및 응답 |
+|---|---|---|
+| GET | `/v1/children/{childID}/reports/extended?source=live&period=weekly&end=2026-11-29` | 주간은 BLUE·GOLD, 월간은 GOLD. 가족 관계 및 해당 자녀의 사용량 수집 동의가 필요하다. |
+| GET | `/v1/reports/multi-child?source=live&period=monthly&end=2026-11-29` | GOLD. 같은 가족에서 사용량 수집에 동의한 자녀만 포함한다. |
+
+단일 자녀 응답은 `source`, `kind`, `period`(`from`, `to`), `coverage`(`observedDays`, `expectedDays`, `quality`), `observedDurationMs`, `topics`, `comparison`, `recommendations`, `limits`를 반환한다. `topics` 항목에는 `keyword`, `category`, `durationMs`, `days`, `evidenceIds`가 들어간다. `recommendations`는 근거가 연결된 규칙 기반 대화 제안이다. `quality`는 `complete`, `partial`, `unavailable` 중 하나다. 현재와 직전 기간의 모든 날짜가 완전 관측되고 시간대가 같을 때만 `comparison`에 이전 기간, 총 이용 시간 증감 및 `topicChanges` 주제별 증감이 들어간다. 그 외에는 `null`이다.
+
+다자녀 응답은 같은 `source`, `kind`, `period`와 자녀별 `childId`, `coverage`, `observedDurationMs`, `topics`를 담은 `children`, 두 명 이상의 자녀에게서 관측된 분류를 담은 `sharedCategories`, `limits`를 반환한다. 동의하지 않거나 동의를 철회한 자녀는 결과에서 제외한다. 서로 다른 가족의 데이터는 반환하지 않는다.
+
+기록이 없는 날짜를 사용 시간이 0인 날짜로 취급하지 않는다. 부분 관측은 실제 전체 이용량이나 확정된 변화가 아니다. 앱 사용 통계로 앱 내부 콘텐츠나 감정을 알 수 없다. 잘못된 기간·날짜·출처는 `422 INVALID_RANGE`, 자격이나 가족 관계가 없으면 `403 FORBIDDEN`, 단일 자녀의 수집 동의가 없으면 `403 CONSENT_REQUIRED`를 반환한다.
+
 ## 7. 계정 상태 및 구독 혜택 반영
 
 Flutter는 현재 `CommunityConnection`의 인증 요청 경로를 사용한다. `ParentAccount`와 `BillingPage`는 동일한 구독 상태를 읽는다. 로그인, 세션 복원, 계정 변경 및 구독 화면 진입 시 서버 상태를 조회한다. 구독 변경 성공 이후 서버 응답으로 화면 상태를 갱신한다. 로그아웃 또는 세션 무효화 시 이전 계정의 구독 상태를 제거한다.
@@ -271,7 +288,7 @@ Flutter는 현재 `CommunityConnection`의 인증 요청 경로를 사용한다.
 |---|---|
 | P0-BM | 상품 카탈로그, 계정별 구독 조회·저장, 가상 변경·해지, 내 정보·PASS 화면, 계정 등급 배지, 재시도·계정 격리 검증 |
 | P1-BM | 커뮤니티 작성자 배지 연동, 관리자 구독 분포 및 가상 월 환산액 |
-| P2-BM | 유료 분석 기능 확대, 실제 결제, 자동 갱신, 광고 판매 및 제휴 |
+| P2-BM | 실제 결제, 자동 갱신, 광고 판매 및 제휴 |
 
 ```text
 server/internal/api/
